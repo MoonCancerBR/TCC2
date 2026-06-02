@@ -272,8 +272,14 @@ fun GenogramaFormScreen(
                                 state.emotionalBonds.forEach { bond ->
                                     val nomeA = state.members.find { it.id == bond.membroAId }?.nome ?: "Desconhecido"
                                     val nomeB = state.members.find { it.id == bond.membroBId }?.nome ?: "Desconhecido"
+                                    val description = bond.details.trim()
+                                    val subtitle = if (description.isNotEmpty()) {
+                                        "Aspecto: ${bond.tipo} | $description"
+                                    } else {
+                                        "Aspecto: ${bond.tipo}"
+                                    }
                                     FamilyMemberItem(
-                                        title = "$nomeA ↔ $nomeB", subtitle = "Aspecto: ${bond.tipo}",
+                                        title = "$nomeA ↔ $nomeB", subtitle = subtitle,
                                         isEgo = false,
                                         onEdit = { editingBondId = bond.id; showEmotionalDialog = true },
                                         onDelete = { bondToDelete = bond }, showEdit = true

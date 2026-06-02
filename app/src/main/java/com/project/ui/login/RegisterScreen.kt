@@ -200,7 +200,7 @@ fun RegisterScreen(
                 enabled = state !is RegisterState.Loading && isFormValid,
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
-                Text("Tragar dados e Cadastrar", fontSize = 16.sp)
+                Text("Salvar dados e Cadastrar", fontSize = 16.sp)
             }
 
             TextButton(

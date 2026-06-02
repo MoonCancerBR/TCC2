@@ -221,6 +221,7 @@ fun SharedEmotionalDialog(
     var selectedA by remember { mutableStateOf<String?>(initialBond?.membroAId ?: prefilledMemberA) }
     var selectedB by remember { mutableStateOf<String?>(initialBond?.membroBId) }
     var bondType by remember { mutableStateOf(initialBond?.tipo ?: "Próximo") }
+    var relationshipDetails by remember { mutableStateOf(initialBond?.details ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss, 
@@ -261,6 +262,18 @@ fun SharedEmotionalDialog(
                         Text(type, fontSize = 12.sp) 
                     } 
                 }
+
+                OutlinedTextField(
+                    value = relationshipDetails,
+                    onValueChange = { relationshipDetails = it },
+                    label = { Text("Descrição breve do relacionamento") },
+                    placeholder = { Text("Ex: contato frequente, apoio emocional, conflitos recorrentes...") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 96.dp),
+                    minLines = 3,
+                    maxLines = 5
+                )
             }
         },
         confirmButton = {
@@ -272,7 +285,8 @@ fun SharedEmotionalDialog(
                         patientId = patientId, 
                         tipo = bondType, 
                         membroAId = selectedA!!, 
-                        membroBId = selectedB!!
+                        membroBId = selectedB!!,
+                        details = relationshipDetails.trim()
                     )
                     onSave(newBond)
                 }

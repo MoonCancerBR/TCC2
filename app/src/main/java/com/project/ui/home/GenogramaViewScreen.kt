@@ -160,6 +160,21 @@ fun GenogramaViewScreen(
                 with(density) { Offset(maxWidth.toPx() / 2f, maxHeight.toPx() / 2f) }
             }
 
+            fun getFinalMemberPosition(memberId: String): Offset? {
+                val autoCenter = nodePositions[memberId] ?: return null
+                val manualOffset = manualDragOffsets[memberId] ?: Offset.Zero
+                return autoCenter + manualOffset
+            }
+
+            fun centerOnMember(memberId: String): Boolean {
+                val memberCenter = getFinalMemberPosition(memberId) ?: return false
+                pan = Offset(
+                    x = (canvasCenter.x - memberCenter.x) * scale,
+                    y = (canvasCenter.y - memberCenter.y) * scale
+                )
+                return true
+            }
+
             // Motor de Matriz Hierárquico (Tree Layout Algorithm)
             val localMembers = state.members
             val localFiliations = state.filiations
@@ -491,6 +506,18 @@ fun GenogramaViewScreen(
                     val x = canvasCenter.x + (gridPos.first * horizontalSpacing)
                     val y = canvasCenter.y + (gridPos.second * verticalSpacing)
                     nodePositions[id] = Offset(x, y)
+                }
+            }
+
+            val memberFocusRequest = state.memberFocusRequest
+            LaunchedEffect(memberFocusRequest, localMembers, localFiliations, localUnions, canvasCenter, scale) {
+                val request = memberFocusRequest ?: return@LaunchedEffect
+                if (request.genogramaId != genogramaId) return@LaunchedEffect
+
+                withFrameNanos { }
+
+                if (centerOnMember(request.memberId)) {
+                    viewModel.consumeMemberFocusRequest(request.requestId)
                 }
             }
 
@@ -829,8 +856,14 @@ fun GenogramaViewScreen(
                                     }
                                     state.emotionalBonds.filter { it.membroAId == sm.id || it.membroBId == sm.id }.forEach { bond ->
                                         val target = if(bond.membroAId == sm.id) state.members.find{ it.id == bond.membroBId }?.nome else state.members.find{ it.id == bond.membroAId }?.nome
+                                        val description = bond.details.trim()
+                                        val subtitle = if (description.isNotEmpty()) {
+                                            "${bond.tipo} | $description"
+                                        } else {
+                                            bond.tipo
+                                        }
                                         FamilyMemberItem(
-                                            title = "Com: ${target ?: "Desconhecido"}", subtitle = bond.tipo, isEgo = false,
+                                            title = "Com: ${target ?: "Desconhecido"}", subtitle = subtitle, isEgo = false,
                                             onEdit = { editingBondId = bond.id; showEmotionalDialog = true },
                                             onDelete = { bondToDelete = bond }, showEdit = true
                                         )
@@ -851,7 +884,7 @@ fun GenogramaViewScreen(
                 initialUnion = if(editingUnionId != null) state.unions.find { it.id == editingUnionId } else null,
                 prefilledMemberA = if(editingUnionId == null) selectedMember?.id else null,
                 onDismiss = { showUnionDialog = false; editingUnionId = null },
-                onSave = { newUnion -> viewModel.saveUnion(patientId, genogramaId, newUnion); showUnionDialog = false; editingUnionId = null },
+                onSave = { newUnion -> viewModel.saveUnion(patientId, genogramaId, newUnion, focusMemberId = selectedMember?.id); showUnionDialog = false; editingUnionId = null },
                 genogramaId = genogramaId, patientId = patientId
             )
         }
@@ -861,7 +894,7 @@ fun GenogramaViewScreen(
                 initialFiliation = if(editingFiliationId != null) state.filiations.find { it.id == editingFiliationId } else null,
                 prefilledParent = if(editingFiliationId == null) selectedMember?.id else null,
                 onDismiss = { showFiliationDialog = false; editingFiliationId = null },
-                onSave = { newFil -> viewModel.saveFiliation(patientId, genogramaId, newFil); showFiliationDialog = false; editingFiliationId = null },
+                onSave = { newFil -> viewModel.saveFiliation(patientId, genogramaId, newFil, focusMemberId = selectedMember?.id); showFiliationDialog = false; editingFiliationId = null },
                 genogramaId = genogramaId, patientId = patientId
             )
         }
@@ -871,7 +904,7 @@ fun GenogramaViewScreen(
                 initialBond = if(editingBondId != null) state.emotionalBonds.find { it.id == editingBondId } else null,
                 prefilledMemberA = if(editingBondId == null) selectedMember?.id else null,
                 onDismiss = { showEmotionalDialog = false; editingBondId = null },
-                onSave = { newBond -> viewModel.saveEmotionalBond(patientId, genogramaId, newBond); showEmotionalDialog = false; editingBondId = null },
+                onSave = { newBond -> viewModel.saveEmotionalBond(patientId, genogramaId, newBond, focusMemberId = selectedMember?.id); showEmotionalDialog = false; editingBondId = null },
                 genogramaId = genogramaId, patientId = patientId
             )
         }
@@ -880,7 +913,7 @@ fun GenogramaViewScreen(
             QuickAddMemberDialog(
                 onDismiss = { showQuickAddDialog = false },
                 onSave = { novoMembro ->
-                    viewModel.saveMember(patientId, genogramaId, novoMembro)
+                    viewModel.saveMember(patientId, genogramaId, novoMembro, focusAfterSave = true)
                     showQuickAddDialog = false
                 }
             )

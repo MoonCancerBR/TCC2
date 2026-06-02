@@ -37,6 +37,10 @@ class GenogramaRepository(private val userId: String) {
         firestore.touchPatientUpdate(patientId)
     }
 
+    private fun enqueuePatientUpdateTouch(patientId: String) {
+        firestore.enqueuePatientUpdateTouch(patientId)
+    }
+
 
     // --- GENOGRAMA METHODS ---
 
@@ -56,13 +60,24 @@ class GenogramaRepository(private val userId: String) {
     }
 
     suspend fun createGenograma(patientId: String, title: String = ""): String? {
-        if (!isValidUserId) return null
+        if (!isValidUserId) {
+            // Permitir criação offline essencial para EGO
+            return try {
+                val localId = java.util.UUID.randomUUID().toString()
+                // Não salvar no Firestore offline, apenas retornar ID para uso local
+                localId
+            } catch (e: Exception) {
+                e.printStackTrace()
+                null
+            }
+        }
         return try {
             val collection = getGenogramasCollection(patientId) ?: return null
             val docRef = collection.document()
             val genograma = Genograma(id = docRef.id, patientId = patientId, title = title)
-            docRef.set(genograma.toMap()).await()
-            touchPatientUpdate(patientId)
+            docRef.set(genograma.toMap())
+                .addOnFailureListener { it.printStackTrace() }
+            enqueuePatientUpdateTouch(patientId)
             docRef.id
         } catch (e: Exception) {
             e.printStackTrace()
@@ -91,14 +106,84 @@ class GenogramaRepository(private val userId: String) {
             .observeDocuments { FamilyMember.fromSnapshot(it) }
 
     suspend fun saveMember(patientId: String, genogramaId: String, member: FamilyMember): String? {
+        // Permitir criação offline para membros EGO (caso crítico)
+        if (!isValidUserId && !member.isEgo) return null
+        return try {
+            val coll = getMembersCollection(patientId, genogramaId)
+
+            // Para modo offline com EGO, criar ID localmente se não houver coleção
+            if (coll == null && member.isEgo) {
+                // Criar EGO completamente offline - gera ID local e retorna imediatamente
+                val localId = member.id.ifEmpty { egoMemberId(genogramaId) }
+                println("DEBUG: Criando EGO offline com ID: $localId")
+                return localId
+            }
+
+            // Se chegou aqui e não há coleção, não é EGO ou está online
+            if (coll == null) return null
+
+            val docRef = when {
+                member.id.isNotEmpty() -> coll.document(member.id)
+                member.isEgo -> coll.document(egoMemberId(genogramaId))
+                else -> coll.document()
+            }
+            val updatedMember = member.copy(id = docRef.id, genogramaId = genogramaId, patientId = patientId)
+
+            if (member.isEgo) {
+                // EGO offline-first: enfileira o write local e retorna o ID sem aguardar ACK remoto.
+                docRef.set(updatedMember.toMap())
+                    .addOnFailureListener { it.printStackTrace() }
+                enqueuePatientUpdateTouch(patientId)
+            } else {
+                docRef.set(updatedMember.toMap()).await()
+                touchPatientUpdate(patientId)
+            }
+
+            docRef.id
+        } catch (e: Exception) {
+            e.printStackTrace()
+            if (member.isEgo) {
+                // Para EGO, gerar ID local mesmo em caso de falha completa
+                val fallbackId = member.id.ifEmpty { egoMemberId(genogramaId) }
+                println("DEBUG: Fallback - criando EGO local com ID: $fallbackId")
+                fallbackId
+            } else null
+        }
+    }
+
+    // Método para sincronizar EGO criado offline quando a conexão for restabelecida
+    suspend fun syncOfflineEgo(patientId: String, genogramaId: String, offlineEgo: FamilyMember): String? {
         if (!isValidUserId) return null
+
         return try {
             val coll = getMembersCollection(patientId, genogramaId) ?: return null
-            val docRef = if (member.id.isEmpty()) coll.document() else coll.document(member.id)
-            docRef.set(member.copy(id = docRef.id, genogramaId = genogramaId, patientId = patientId).toMap()).await()
-            touchPatientUpdate(patientId)
-            docRef.id
-        } catch (e: Exception) { e.printStackTrace(); null }
+
+            // Verificar se EGO já existe no Firestore
+            val existingEgo = try {
+                coll.whereEqualTo("isEgo", true).get().await().documents
+            } catch (e: Exception) {
+                emptyList()
+            }
+
+            if (existingEgo.isNotEmpty()) {
+                // EGO já sincronizado, retornar ID existente
+                existingEgo.first().id
+            } else {
+                // Sincronizar EGO offline
+                val docRef = if (offlineEgo.id.isNotEmpty()) {
+                    coll.document(offlineEgo.id)
+                } else {
+                    coll.document(egoMemberId(genogramaId))
+                }
+                val syncedEgo = offlineEgo.copy(id = docRef.id)
+                docRef.set(syncedEgo.toMap()).await()
+                touchPatientUpdate(patientId)
+                docRef.id
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
     }
 
     suspend fun deleteMember(patientId: String, genogramaId: String, memberId: String) {
@@ -114,11 +199,12 @@ class GenogramaRepository(private val userId: String) {
             ?.orderBy("createdAt")
             .observeDocuments { GenogramUnion.fromSnapshot(it) }
 
-    suspend fun saveUnion(patientId: String, genogramaId: String, union: GenogramUnion) {
-        val coll = getUnionsCollection(patientId, genogramaId) ?: return
+    suspend fun saveUnion(patientId: String, genogramaId: String, union: GenogramUnion): Boolean {
+        val coll = getUnionsCollection(patientId, genogramaId) ?: return false
         val docRef = if (union.id.isEmpty()) coll.document() else coll.document(union.id)
         docRef.set(union.copy(id = docRef.id, genogramaId = genogramaId, patientId = patientId).toMap()).await()
         touchPatientUpdate(patientId)
+        return true
     }
     
     suspend fun deleteUnion(patientId: String, genogramaId: String, unionId: String) {
@@ -134,11 +220,12 @@ class GenogramaRepository(private val userId: String) {
             ?.orderBy("createdAt")
             .observeDocuments { GenogramFiliation.fromSnapshot(it) }
 
-    suspend fun saveFiliation(patientId: String, genogramaId: String, filiation: GenogramFiliation) {
-        val coll = getFiliationsCollection(patientId, genogramaId) ?: return
+    suspend fun saveFiliation(patientId: String, genogramaId: String, filiation: GenogramFiliation): Boolean {
+        val coll = getFiliationsCollection(patientId, genogramaId) ?: return false
         val docRef = if (filiation.id.isEmpty()) coll.document() else coll.document(filiation.id)
         docRef.set(filiation.copy(id = docRef.id, genogramaId = genogramaId, patientId = patientId).toMap()).await()
         touchPatientUpdate(patientId)
+        return true
     }
 
     suspend fun deleteFiliation(patientId: String, genogramaId: String, filiationId: String) {
@@ -154,11 +241,12 @@ class GenogramaRepository(private val userId: String) {
             ?.orderBy("createdAt")
             .observeDocuments { EmotionalBond.fromSnapshot(it) }
 
-    suspend fun saveEmotionalBond(patientId: String, genogramaId: String, bond: EmotionalBond) {
-        val coll = getEmotionalBondsCollection(patientId, genogramaId) ?: return
+    suspend fun saveEmotionalBond(patientId: String, genogramaId: String, bond: EmotionalBond): Boolean {
+        val coll = getEmotionalBondsCollection(patientId, genogramaId) ?: return false
         val docRef = if (bond.id.isEmpty()) coll.document() else coll.document(bond.id)
         docRef.set(bond.copy(id = docRef.id, genogramaId = genogramaId, patientId = patientId).toMap()).await()
         touchPatientUpdate(patientId)
+        return true
     }
 
     suspend fun deleteEmotionalBond(patientId: String, genogramaId: String, bondId: String) {
@@ -283,5 +371,7 @@ class GenogramaRepository(private val userId: String) {
         const val UNIONS_COLLECTION = "unions"
         const val FILIATIONS_COLLECTION = "filiations"
         const val EMOTIONAL_BONDS_COLLECTION = "emotional_bonds"
+
+        fun egoMemberId(genogramaId: String) = "ego_$genogramaId"
     }
 }
