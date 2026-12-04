@@ -24,11 +24,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Share
@@ -146,7 +146,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(bottom = 16.dp)
                     ) {
                         MenuButton(
-                            icon = Icons.Default.ExitToApp,
+                            icon = Icons.AutoMirrored.Filled.ExitToApp,
                             text = "Desconectar",
                             onClick = {
                                 isMenuExpanded = false
@@ -341,15 +341,7 @@ fun EditPatientDialog(
                                     datePickerState.selectedDateMillis?.let { millis ->
                                         val dateStr = DateUtils.formatMillisToDateString(millis)
                                         birthDate = dateStr
-                                        
-                                        val cal = java.util.Calendar.getInstance()
-                                        cal.timeInMillis = millis
-                                        val today = java.util.Calendar.getInstance()
-                                        var calcAge = today.get(java.util.Calendar.YEAR) - cal.get(java.util.Calendar.YEAR)
-                                        if (today.get(java.util.Calendar.DAY_OF_YEAR) < cal.get(java.util.Calendar.DAY_OF_YEAR)) {
-                                            calcAge--
-                                        }
-                                        age = if (calcAge < 0) "0" else calcAge.toString()
+                                        age = DateUtils.calculateAge(millis).toString()
                                     }
                                     showDatePicker = false
                                 }) { Text("OK") }

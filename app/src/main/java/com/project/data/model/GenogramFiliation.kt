@@ -15,7 +15,7 @@ data class GenogramFiliation(
     val tipoFilhacao: String = "",
     val isGemeo: Boolean = false,
     val isGemeosIdenticos: Boolean = false,
-    val tipo: String = if (tipoFilhacao.isNotBlank()) tipoFilhacao else "", // "biologico" | "adotivo" | "criacao"
+    val tipo: String = tipoFilhacao.ifBlank { "" }, // "biologico" | "adotivo" | "criacao"
     val gemelar: String = when {
         isGemeosIdenticos -> "identico"
         isGemeo -> "fraterno"

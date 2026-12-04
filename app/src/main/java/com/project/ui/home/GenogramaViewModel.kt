@@ -69,7 +69,8 @@ class GenogramaViewModel(private val repository: GenogramaRepository) : ViewMode
                     isEgo = true,
                     sexo = egoSexo,
                     geracao = 0,
-                    vivo = true
+                    vivo = true,
+                    photoBase64 = patient.photoBase64
                 )
 
                 println("DEBUG: Tentando salvar EGO: ${egoMember.nome}")
@@ -180,6 +181,27 @@ class GenogramaViewModel(private val repository: GenogramaRepository) : ViewMode
 
                 onSuccess(id)
             }
+        }
+    }
+
+    fun syncEgoWithPatient(patient: Patient, genogramaId: String) {
+        val ego = state.value.members.find { it.genogramaId == genogramaId && it.isEgo } ?: return
+        val patientSexo = when (patient.gender.lowercase()) {
+            "masculino", "homem" -> "M"
+            "feminino", "mulher" -> "F"
+            else -> "NB"
+        }
+        val syncedEgo = ego.copy(
+            patientId = patient.id,
+            genogramaId = genogramaId,
+            nome = patient.name,
+            nascimento = patient.birthDate,
+            sexo = patientSexo,
+            photoBase64 = patient.photoBase64
+        )
+
+        if (syncedEgo != ego) {
+            saveMember(patient.id, genogramaId, syncedEgo)
         }
     }
 

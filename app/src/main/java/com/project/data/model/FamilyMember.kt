@@ -18,6 +18,7 @@ data class FamilyMember(
     val ocupacao: String = "",
     val condicoesSaude: List<String> = emptyList(),
     val observacoes: String = "",
+    val photoBase64: String = "",
     val isEgo: Boolean = false, // True se este nó for o Paciente principal
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
@@ -36,6 +37,7 @@ data class FamilyMember(
         "ocupacao" to ocupacao,
         "condicoesSaude" to condicoesSaude,
         "observacoes" to observacoes,
+        "photoBase64" to photoBase64,
         "isEgo" to isEgo,
         "offsetX" to offsetX,
         "offsetY" to offsetY,
@@ -59,6 +61,7 @@ data class FamilyMember(
                 ocupacao = snapshot.getString("ocupacao") ?: "",
                 condicoesSaude = (snapshot.get("condicoesSaude") as? List<String>) ?: emptyList(),
                 observacoes = snapshot.getString("observacoes") ?: "",
+                photoBase64 = snapshot.getString("photoBase64") ?: "",
                 isEgo = snapshot.getBoolean("isEgo") ?: false,
                 offsetX = snapshot.getDouble("offsetX")?.toFloat() ?: 0f,
                 offsetY = snapshot.getDouble("offsetY")?.toFloat() ?: 0f,

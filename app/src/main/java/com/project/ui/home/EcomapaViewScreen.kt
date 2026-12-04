@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FilterCenterFocus
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,9 +35,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -51,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.project.data.model.SupportNetwork
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -58,22 +63,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.project.ui.components.TooltipIconButton
 
-
-data class CategoryStyle(val bg: Color, val border: Color, val icon: String)
-
-fun getCategoryStyle(category: String): CategoryStyle {
-    return when (category) {
-        "Família" -> CategoryStyle(bg = Color(0xFFFFF3E0), border = Color(0xFFE65100), icon = "🏠")
-        "Trabalho" -> CategoryStyle(bg = Color(0xFFE3F2FD), border = Color(0xFF1565C0), icon = "💼")
-        "Religioso" -> CategoryStyle(bg = Color(0xFFF3E5F5), border = Color(0xFF6A1B9A), icon = "✝")
-        "Comunidade" -> CategoryStyle(bg = Color(0xFFE8F5E9), border = Color(0xFF2E7D32), icon = "👥")
-        "Saúde" -> CategoryStyle(bg = Color(0xFFFCE4EC), border = Color(0xFFB71C1C), icon = "⚕")
-        else -> CategoryStyle(bg = Color(0xFFF5F5F5), border = Color(0xFF424242), icon = "◆")
-    }
-}
+private const val NETWORK_NODE_BORDER_WIDTH = 2f
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +80,14 @@ fun EcomapaViewScreen(
 ) {
     val context = LocalContext.current
     val networks by viewModel.supportNetworks.collectAsState()
+    val networkIconPainters = mapOf(
+        SupportNetworkIcon.FAMILY to rememberVectorPainter(SupportNetworkIcon.FAMILY.imageVector()),
+        SupportNetworkIcon.WORK to rememberVectorPainter(SupportNetworkIcon.WORK.imageVector()),
+        SupportNetworkIcon.RELIGIOUS to rememberVectorPainter(SupportNetworkIcon.RELIGIOUS.imageVector()),
+        SupportNetworkIcon.COMMUNITY to rememberVectorPainter(SupportNetworkIcon.COMMUNITY.imageVector()),
+        SupportNetworkIcon.HEALTH to rememberVectorPainter(SupportNetworkIcon.HEALTH.imageVector()),
+        SupportNetworkIcon.OTHER to rememberVectorPainter(SupportNetworkIcon.OTHER.imageVector())
+    )
 
     LaunchedEffect(ecomapaId) {
         viewModel.loadSupportNetworks(patientId, ecomapaId)
@@ -98,13 +99,14 @@ fun EcomapaViewScreen(
     var showNetworkFormDialog by remember { mutableStateOf(false) }
     var networkToEdit by remember { mutableStateOf<SupportNetwork?>(null) }
     var networkToDelete by remember { mutableStateOf<SupportNetwork?>(null) }
+    var showLegendDialog by remember { mutableStateOf(false) }
 
     val nodePositions = remember { mutableStateMapOf<String, Offset>() }
     var scale by remember { mutableStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
 
     val patientRadiusPx = 140f // ~60dp
-    val networkRadiusPx = 90f // ~38dp
+    val networkRadiusPx = 90f
 
     LaunchedEffect(networks) {
         if (networks.isNotEmpty()) {
@@ -143,7 +145,8 @@ fun EcomapaViewScreen(
                             nodePositions = nodePositions,
                             patientName = patientName,
                             patientRadiusPx = patientRadiusPx,
-                            networkRadiusPx = networkRadiusPx
+                            networkRadiusPx = networkRadiusPx,
+                            networkIconPainters = networkIconPainters
                         )
                         saveBitmapToGallery(context, bitmap, patientName)
                     }) {
@@ -200,7 +203,7 @@ fun EcomapaViewScreen(
                                     start = centerPx,
                                     end = absoluteNodeOffset,
                                     paddingCenter = patientRadiusPx,
-                                    paddingNode = networkRadiusPx
+                                    paddingNode = networkRadiusPx * network.sizeScale
                                 )
                             }
                         }
@@ -234,13 +237,15 @@ fun EcomapaViewScreen(
                         val relativeOffset = nodePositions[network.id]
                         if (relativeOffset != null) {
                             val absoluteNodeOffset = centerPx + relativeOffset
-                            val style = getCategoryStyle(network.category)
+                            val style = supportNetworkCategoryStyle(network.category)
+                            val nodeRadiusPx = networkRadiusPx * network.sizeScale
 
                             Box(
                                 modifier = Modifier
-                                    .offset { IntOffset((absoluteNodeOffset.x - networkRadiusPx).roundToInt(), (absoluteNodeOffset.y - networkRadiusPx).roundToInt()) }
-                                    .size(with(density) { (networkRadiusPx * 2).toDp() })
-                                    .pointerInput(network.id) {
+                                    .offset { IntOffset((absoluteNodeOffset.x - with(density) { 90.dp.toPx() }).roundToInt(), (absoluteNodeOffset.y - nodeRadiusPx).roundToInt()) }
+                                    .width(180.dp)
+                                    .height(with(density) { (nodeRadiusPx * 2).toDp() } + 72.dp)
+                                    .pointerInput(network.id, network.sizeScale) {
                                         detectDragGestures(
                                             onDragEnd = {
                                                 // Captura o valor atual e garante que não é nulo.
@@ -250,14 +255,13 @@ fun EcomapaViewScreen(
 
                                                     // 1. Prevenir colisão com o Paciente Central
                                                     val distToCenter = Math.hypot(newPos.x.toDouble(), newPos.y.toDouble()).toFloat()
-                                                    val minCenterDist = patientRadiusPx + networkRadiusPx + 20f
+                                                    val minCenterDist = patientRadiusPx + nodeRadiusPx + 20f
                                                     if (distToCenter < minCenterDist && distToCenter > 0.1f) {
                                                         val factor = minCenterDist / distToCenter
                                                         newPos = Offset(newPos.x * factor, newPos.y * factor)
                                                     }
 
                                                     // 2. Prevenir colisão com outras Redes
-                                                    val minNetworkDist = networkRadiusPx * 2 + 20f
                                                     var iterations = 0
                                                     var resolved = false
 
@@ -266,6 +270,8 @@ fun EcomapaViewScreen(
                                                         networks.forEach { otherNet ->
                                                             if (otherNet.id != network.id) {
                                                                 val otherPos = nodePositions[otherNet.id] ?: return@forEach
+                                                                val otherRadiusPx = networkRadiusPx * otherNet.sizeScale
+                                                                val minNetworkDist = nodeRadiusPx + otherRadiusPx + 20f
                                                                 val dx = newPos.x - otherPos.x
                                                                 val dy = newPos.y - otherPos.y
                                                                 val dist = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
@@ -294,21 +300,44 @@ fun EcomapaViewScreen(
                                             change.consume()
                                             nodePositions[network.id] = (nodePositions[network.id] ?: Offset.Zero) + dragAmount
                                         }
-                                    }
-                                    .clip(CircleShape)
-                                    .background(style.bg)
-                                    .border(if (network.generatesStress && network.connectionType != "Conflituosa") 3.dp else 2.dp, if (network.generatesStress && network.connectionType != "Conflituosa") Color(0xFFCC0000) else style.border, CircleShape)
-                                    .clickable {
-                                        selectedNetwork = network
-                                        showOptionsDialog = true
                                     },
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.TopCenter
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(text = style.icon, fontSize = 24.sp)
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(text = network.name.take(12), color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(text = network.contactFrequency.take(10), color = Color.DarkGray, fontSize = 8.sp, fontStyle = FontStyle.Italic, maxLines = 1)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(with(density) { (nodeRadiusPx * 2).toDp() })
+                                            .clip(CircleShape)
+                                            .background(style.background)
+                                            .border(NETWORK_NODE_BORDER_WIDTH.dp, style.border, CircleShape)
+                                            .clickable {
+                                                selectedNetwork = network
+                                                showOptionsDialog = true
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            SupportNetworkCategoryIcon(network.category, Modifier.size(28.dp * network.sizeScale), style.border)
+                                            if (network.contactFrequency.isNotBlank()) {
+                                                Text(
+                                                    text = network.contactFrequency,
+                                                    color = Color.DarkGray,
+                                                    fontSize = 8.sp * network.sizeScale,
+                                                    fontStyle = FontStyle.Italic,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = network.name.ifBlank { "Rede de apoio" },
+                                        modifier = Modifier.width(180.dp),
+                                        color = Color.Black,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
                             }
                         }
@@ -316,19 +345,107 @@ fun EcomapaViewScreen(
                 }
             }
 
-            // Legend Overlay
-            Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomEnd) {
-                Surface(color = Color.White.copy(alpha = 0.9f), shape = RoundedCornerShape(8.dp), shadowElevation = 4.dp) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Traço:", fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                        Text("━ Forte  |  ─ Fraca", fontSize = 10.sp)
-                        Text("╌ Conflituosa | ·· Compensatória", fontSize = 10.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Cores:", fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                        Text("🏠 Família | 💼 Trabalho", fontSize = 10.sp)
-                        Text("👥 Comunidade | ⚕ Saúde", fontSize = 10.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text("⚡ Vínculo Gera Estresse", fontSize = 10.sp, color = Color.Red)
+            // BOTÃO DE SIMBOLOGIA FLUTUANTE
+            Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomStart) {
+                SmallFloatingActionButton(
+                    onClick = { showLegendDialog = true },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = "Simbologia")
+                }
+            }
+        }
+    }
+
+    if (showLegendDialog) {
+        Dialog(
+            onDismissRequest = { showLegendDialog = false },
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .fillMaxHeight(0.82f),
+                shape = RoundedCornerShape(24.dp),
+                tonalElevation = 6.dp,
+                shadowElevation = 10.dp,
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                "Simbologia do Ecomapa",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp
+                            )
+                        }
+                        TextButton(onClick = { showLegendDialog = false }) {
+                            Text("Fechar")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            "Use esta legenda para interpretar a intensidade, a direção e a qualidade das relações entre o paciente e suas redes de apoio.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 20.sp
+                        )
+
+                        HorizontalDivider()
+
+                        LegendSection("Tipos de traços") {
+                            LegendLine("Linha preta grossa", "relação forte, frequente ou muito significativa para o cuidado.")
+                            LegendLine("Linha cinza fina", "relação fraca, pouco frequente ou com baixa disponibilidade.")
+                            LegendLine("Linha vermelha tracejada", "relação conflituosa, marcada por tensão, desgaste ou ambivalência.")
+                            LegendLine("Linha laranja pontilhada", "relação compensatória, acionada como suporte em momentos específicos.")
+                            LegendLine("Linha cinza", "relação neutra ou ainda sem qualificação clínica definida.")
+                        }
+
+                        LegendSection("Direção do apoio") {
+                            LegendLine("Seta para o paciente", "a rede oferece ou entrega apoio ao paciente.")
+                            LegendLine("Seta para a rede", "o paciente oferece apoio, cuidado ou recursos para aquela rede.")
+                            LegendLine("Setas nos dois sentidos", "há troca mútua de apoio entre paciente e rede.")
+                        }
+
+                        LegendSection("Ícones das redes") {
+                            SupportNetworkLegendLine("Família", "familiares, cuidadores próximos e vínculos domésticos.")
+                            SupportNetworkLegendLine("Trabalho", "emprego, colegas, chefias e relações ocupacionais.")
+                            SupportNetworkLegendLine("Religioso", "igreja, grupos espirituais, lideranças e práticas de fé.")
+                            SupportNetworkLegendLine("Comunidade", "vizinhança, grupos sociais, escola, lazer e território.")
+                            SupportNetworkLegendLine("Saúde", "serviços, profissionais, unidades de saúde e rede terapêutica.")
+                            SupportNetworkLegendLine("Outros", "apoios que não se encaixam nas categorias anteriores.")
+                        }
+
+                        LegendSection("Identificação das redes") {
+                            Text("As bolhas usam fundo branco, contorno preto e ícone preto. A categoria é indicada pelo ícone e pelo nome da rede.", color = MaterialTheme.colorScheme.onSurface, lineHeight = 20.sp)
+                        }
+
+                        LegendSection("Avisos clínicos") {
+                            LegendLine("Marcador vermelho no traço", "indica que o vínculo pode gerar estresse ao paciente.")
+                            LegendLine("Tamanho dos nós", "paciente e redes mantêm tamanho fixo para facilitar leitura e arraste.")
+                        }
                     }
                 }
             }
@@ -336,8 +453,9 @@ fun EcomapaViewScreen(
     }
 
     if (showOptionsDialog && selectedNetwork != null) {
+    val network = selectedNetwork!!
     NetworkOptionsDialog(
-        network = selectedNetwork!!,
+        network = network,
         onDismiss = { showOptionsDialog = false },
         onDetails = {
             showOptionsDialog = false
@@ -397,12 +515,12 @@ if (showNetworkFormDialog) {
 
 if (showDetailsDialog && selectedNetwork != null) {
     val n = selectedNetwork!!
-    val style = getCategoryStyle(n.category)
+    val style = supportNetworkCategoryStyle(n.category)
     AlertDialog(
         onDismissRequest = { showDetailsDialog = false },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(style.icon, fontSize = 24.sp, modifier = Modifier.padding(end = 8.dp))
+                SupportNetworkCategoryIcon(n.category, Modifier.size(28.dp).padding(end = 8.dp), style.border)
                 Text(text = n.name.ifEmpty { "Instituição" }, fontWeight = FontWeight.Bold)
             }
         },
@@ -435,6 +553,24 @@ if (showDetailsDialog && selectedNetwork != null) {
         confirmButton = { TextButton(onClick = { showDetailsDialog = false }) { Text("OK") } }
     )
 }
+}
+
+@Composable
+private fun SupportNetworkLegendLine(category: String, description: String) {
+    Row(
+        modifier = Modifier.padding(bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val style = supportNetworkCategoryStyle(category)
+        SupportNetworkCategoryIcon(category, Modifier.size(24.dp), style.border)
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = "$category: $description",
+            color = MaterialTheme.colorScheme.onSurface,
+            lineHeight = 20.sp,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
 
 fun DrawScope.drawEcomapaConnection(network: SupportNetwork, start: Offset, end: Offset, paddingCenter: Float, paddingNode: Float) {
@@ -510,7 +646,8 @@ fun generateEcomapaBitmap(
     nodePositions: Map<String, Offset>,
     patientName: String,
     patientRadiusPx: Float,
-    networkRadiusPx: Float
+    networkRadiusPx: Float,
+    networkIconPainters: Map<SupportNetworkIcon, Painter>
 ): Bitmap {
     var minX = 0f
     var maxX = 0f
@@ -524,7 +661,7 @@ fun generateEcomapaBitmap(
         if (offset.y > maxY) maxY = offset.y
     }
 
-    val padding = 400f
+    val padding = 600f
     val spanX = maxX - minX + padding * 2
     val spanY = maxY - minY + padding * 2
 
@@ -543,11 +680,18 @@ fun generateEcomapaBitmap(
         textAlign = android.graphics.Paint.Align.CENTER
         isFakeBoldText = true
     }
-    val iconPaint = android.graphics.Paint().apply {
-        textSize = 70f
+    val networkNamePaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.BLACK
+        textSize = 30f
         textAlign = android.graphics.Paint.Align.CENTER
+        isFakeBoldText = true
     }
-
+    val frequencyPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.DKGRAY
+        textSize = 22f
+        textAlign = android.graphics.Paint.Align.CENTER
+        textSkewX = -0.2f
+    }
     canvasDrawScope.draw(
         density = Density(1f),
         layoutDirection = LayoutDirection.Ltr,
@@ -560,7 +704,7 @@ fun generateEcomapaBitmap(
             val relativeOffset = nodePositions[network.id]
             if (relativeOffset != null) {
                 val absoluteNodeOffset = centerPx + relativeOffset
-                drawEcomapaConnection(network, centerPx, absoluteNodeOffset, patientRadiusPx, networkRadiusPx)
+                drawEcomapaConnection(network, centerPx, absoluteNodeOffset, patientRadiusPx, networkRadiusPx * network.sizeScale)
             }
         }
 
@@ -572,21 +716,38 @@ fun generateEcomapaBitmap(
             val relativeOffset = nodePositions[network.id]
             if (relativeOffset != null) {
                 val pos = centerPx + relativeOffset
-                val style = getCategoryStyle(network.category)
-                drawCircle(style.bg, networkRadiusPx, pos)
-                val sWidth = if (network.generatesStress && network.connectionType != "Conflituosa") 10f else 6f
-                val sColor = if (network.generatesStress && network.connectionType != "Conflituosa") Color(0xFFCC0000) else style.border
-                drawCircle(sColor, networkRadiusPx, pos, style = Stroke(width = sWidth))
+                val style = supportNetworkCategoryStyle(network.category)
+                val nodeRadiusPx = networkRadiusPx * network.sizeScale
+                drawCircle(style.background, nodeRadiusPx, pos)
+                drawCircle(style.border, nodeRadiusPx, pos, style = Stroke(width = NETWORK_NODE_BORDER_WIDTH))
 
-                drawContext.canvas.nativeCanvas.drawText(style.icon, pos.x, pos.y - 10f, iconPaint)
-                drawContext.canvas.nativeCanvas.drawText(network.name.take(12), pos.x, pos.y + 40f, textPaintPath.apply { textSize = 26f })
-                val freqStyle = android.graphics.Paint().apply {
-                    color = android.graphics.Color.DKGRAY
-                    textSize = 20f
-                    textAlign = android.graphics.Paint.Align.CENTER
-                    textSkewX = -0.2f
+                val iconSize = 70f * network.sizeScale
+                translate(left = pos.x - iconSize / 2f, top = pos.y - iconSize * 0.93f) {
+                    with(networkIconPainters.getValue(style.icon)) {
+                        draw(size = Size(iconSize, iconSize))
+                    }
                 }
-                drawContext.canvas.nativeCanvas.drawText(network.contactFrequency.take(10), pos.x, pos.y + 70f, freqStyle)
+                if (network.contactFrequency.isNotBlank()) {
+                    frequencyPaint.textSize = 22f * network.sizeScale
+                    drawContext.canvas.nativeCanvas.drawText(network.contactFrequency, pos.x, pos.y + nodeRadiusPx * 0.74f, frequencyPaint)
+                }
+                val label = network.name.ifBlank { "Rede de apoio" }
+                val labelLines = mutableListOf<String>()
+                var currentLine = ""
+                label.split(Regex("\\s+")).forEach { word ->
+                    val candidate = if (currentLine.isEmpty()) word else "$currentLine $word"
+                    if (networkNamePaint.measureText(candidate) <= 360f || currentLine.isEmpty()) {
+                        currentLine = candidate
+                    } else {
+                        labelLines += currentLine
+                        currentLine = word
+                    }
+                }
+                if (currentLine.isNotEmpty()) labelLines += currentLine
+                val labelStartY = pos.y + nodeRadiusPx + 34f
+                labelLines.forEachIndexed { index, line ->
+                    drawContext.canvas.nativeCanvas.drawText(line, pos.x, labelStartY + index * 36f, networkNamePaint)
+                }
             }
         }
     }

@@ -10,7 +10,6 @@ import kotlinx.coroutines.tasks.await
 class PatientRepository(private val userId: String) {
 
     private val firestore = UserFirestore(userId)
-    private val db = firestore.db
 
     private val isValidUserId: Boolean
         get() = firestore.hasUser
@@ -65,35 +64,5 @@ class PatientRepository(private val userId: String) {
         }
     }
 
-    suspend fun importPatientsFromCsv(patients: List<Patient>): Boolean {
-        if (!isValidUserId) return false
 
-        return try {
-            val collection = patientsCollection ?: return false
-            val batch = db.batch()
-            patients.forEach { patient ->
-                val docRef = collection.document()
-                val patientWithId = patient.copy(userId = userId, id = docRef.id)
-                batch.set(docRef, patientWithId.toMap())
-            }
-            batch.commit().await()
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
-
-    suspend fun updatePatientLastEditDate(patientId: String): Boolean {
-        if (!isValidUserId || patientId.isBlank()) return false
-
-        return try {
-            val collection = patientsCollection ?: return false
-            collection.document(patientId).update("remoteLastUpdate", System.currentTimeMillis()).await()
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
 }

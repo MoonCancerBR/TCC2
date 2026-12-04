@@ -7,7 +7,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.project.data.model.Patient
 import com.project.ui.components.TooltipIconButton
 
 import kotlinx.coroutines.launch
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 fun GenogramaFormScreen(
     patientId: String,
     genogramaId: String,
+    patient: Patient? = null,
     viewModel: GenogramaViewModel,
     onBack: () -> Unit,
     onAddMember: () -> Unit,
@@ -63,6 +65,16 @@ fun GenogramaFormScreen(
     LaunchedEffect(genogramaId) {
         viewModel.loadGenogramaNodesAndEdges(patientId, genogramaId)
     }
+    LaunchedEffect(
+        patient?.id,
+        patient?.name,
+        patient?.gender,
+        patient?.birthDate,
+        patient?.photoBase64,
+        state.members
+    ) {
+        patient?.let { viewModel.syncEgoWithPatient(it, genogramaId) }
+    }
 
     val coroutineScope = rememberCoroutineScope()
     val tabTitles = listOf("Membros", "Filiações", "Uniões", "Afinidades")
@@ -74,7 +86,7 @@ fun GenogramaFormScreen(
                 title = { Text("Formulário - Genograma", fontSize = 18.sp, fontWeight = FontWeight.Medium) },
                 navigationIcon = {
                     TooltipIconButton(tooltipText = "Voltar", onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -199,13 +211,10 @@ fun GenogramaFormScreen(
                                 )
                             } else {
                                 state.members.forEach { member ->
-                                    val generationLvl = when(member.geracao) {
-                                        -2 -> "Bisavós"; -1 -> "Avós"; 0 -> "Pais/Tios"; 1 -> "Irmãos/Ego"; 2 -> "Filhos"
-                                        else -> "Geração ${member.geracao}"
-                                    }
-                                    val subtitle = "Geração: $generationLvl | Sexo: ${member.sexo}"
+                                    val subtitle = "Sexo: ${member.sexo}"
                                     FamilyMemberItem(
                                         title = member.nome.ifBlank { "Desconhecido" }, subtitle = subtitle, isEgo = member.isEgo,
+                                        photoBase64 = member.photoBase64,
                                         onEdit = { onEditMember(member.id) }, onDelete = { memberToDelete = member }, showEdit = true
                                     )
                                 }
@@ -229,6 +238,8 @@ fun GenogramaFormScreen(
                                     FamilyMemberItem(
                                         title = "Filho(a): $nomeFilho", subtitle = "Descende de: $nomePai e $nomeMae | Tipo: ${filiation.tipo}",
                                         isEgo = false,
+                                        icon = filiationNatureIcon(filiation.tipo),
+                                        iconContentDescription = filiation.tipo.ifBlank { null },
                                         onEdit = { editingFiliationId = filiation.id; showFiliationDialog = true },
                                         onDelete = { filiationToDelete = filiation }, showEdit = true
                                     )
@@ -252,6 +263,8 @@ fun GenogramaFormScreen(
                                     FamilyMemberItem(
                                         title = "$nomeA ↔ $nomeB", subtitle = "Tipo: ${union.tipo} | Status: ${union.status}",
                                         isEgo = false,
+                                        icon = unionStatusIcon(union.status),
+                                        iconContentDescription = union.status.ifBlank { null },
                                         onEdit = { editingUnionId = union.id; showUnionDialog = true },
                                         onDelete = { unionToDelete = union }, showEdit = true
                                     )
@@ -281,6 +294,8 @@ fun GenogramaFormScreen(
                                     FamilyMemberItem(
                                         title = "$nomeA ↔ $nomeB", subtitle = subtitle,
                                         isEgo = false,
+                                        icon = emotionalBondScopeIcon(bond.tipo),
+                                        iconContentDescription = bond.tipo.ifBlank { null },
                                         onEdit = { editingBondId = bond.id; showEmotionalDialog = true },
                                         onDelete = { bondToDelete = bond }, showEdit = true
                                     )

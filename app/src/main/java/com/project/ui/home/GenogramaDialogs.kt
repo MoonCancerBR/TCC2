@@ -5,15 +5,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.project.data.model.EmotionalBond
 import com.project.data.model.FamilyMember
 import com.project.data.model.GenogramFiliation
 import com.project.data.model.GenogramUnion
+import com.project.utils.ImageCompressor
 import java.util.UUID
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.project.ui.components.TooltipIconButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -146,7 +151,8 @@ fun SharedFiliationDialog(
                     }
                 }
                 
-                val gen1Label = if (isHomoaffective) "Responsável A (Opcional):" else "Genitor A (Opcional):"
+                val usesCaregiverLabels = isHomoaffective || filiationType == "Criação"
+                val gen1Label = if (usesCaregiverLabels) "Responsável A (Opcional):" else "Genitor A (Opcional):"
                 Text(gen1Label, fontSize = 12.sp)
                 var expandedPai by remember { mutableStateOf(false) }
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -161,7 +167,7 @@ fun SharedFiliationDialog(
                     }
                 }
                 
-                val gen2Label = if (isHomoaffective) "Responsável B (Opcional):" else "Genitor B (Opcional):"
+                val gen2Label = if (usesCaregiverLabels) "Responsável B (Opcional):" else "Genitor B (Opcional):"
                 Text(gen2Label, fontSize = 12.sp)
                 var expandedMae by remember { mutableStateOf(false) }
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -178,7 +184,7 @@ fun SharedFiliationDialog(
                 
                 Text("Natureza do Vinculo:", fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 Column { 
-                    listOf("Biológico", "Adotivo").forEach { type -> 
+                    listOf("Biológico", "Adotivo", "Criação").forEach { type -> 
                         Row(verticalAlignment = Alignment.CenterVertically) { 
                             RadioButton(selected = filiationType == type, onClick = { filiationType = type })
                             Text(type, fontSize = 12.sp) 
@@ -301,6 +307,9 @@ fun FamilyMemberItem(
     title: String, 
     subtitle: String,
     isEgo: Boolean,
+    photoBase64: String = "",
+    icon: ImageVector = androidx.compose.material.icons.Icons.Default.Person,
+    iconContentDescription: String? = null,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     showEdit: Boolean = false
@@ -315,12 +324,23 @@ fun FamilyMemberItem(
             modifier = Modifier.size(50.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    androidx.compose.material.icons.Icons.Default.Person, 
-                    contentDescription = null, 
-                    modifier = Modifier.size(36.dp), 
-                    tint = if(isEgo) androidx.compose.ui.graphics.Color(0xFF3F51B5) else androidx.compose.ui.graphics.Color.Black
-                )
+                if (photoBase64.isNotBlank()) {
+                    AsyncImage(
+                        model = ImageCompressor.decodeBase64ToByteArray(photoBase64),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(androidx.compose.foundation.shape.CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        icon,
+                        contentDescription = iconContentDescription,
+                        modifier = Modifier.size(36.dp),
+                        tint = if(isEgo) androidx.compose.ui.graphics.Color(0xFF3F51B5) else androidx.compose.ui.graphics.Color.Black
+                    )
+                }
             }
         }
 

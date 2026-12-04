@@ -8,7 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -74,7 +74,7 @@ fun ImagePickerDialog(
                         )
                     },
                     headlineContent = { Text("Galeria") },
-                    leadingContent = { Icon(Icons.Default.List, contentDescription = null) }
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) }
                 )
                 ListItem(
                     modifier = Modifier.clickable {

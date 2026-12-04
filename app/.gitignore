@@ -1,2 +1,4 @@
-/build
-google-services.json
+/build/
+
+# Configuracao Firebase local e privada
+/google-services.json

@@ -6,10 +6,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
@@ -52,7 +51,7 @@ fun EcomapaFormScreen(
                 title = { Text("Formulário - Ecomapa", fontSize = 18.sp, fontWeight = FontWeight.Medium) },
                 navigationIcon = {
                     TooltipIconButton(tooltipText = "Voltar", onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -139,6 +138,7 @@ fun EcomapaFormScreen(
                     SupportNetworkItem(
                         title = network.name.ifBlank { "Instituição" }, 
                         date = dateString,
+                        category = network.category,
                         onEdit = { onEditInstitution(network.id) },
                         onDelete = { networkToDelete = network }
                     )
@@ -182,6 +182,7 @@ fun EcomapaFormScreen(
 fun SupportNetworkItem(
     title: String, 
     date: String,
+    category: String,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -197,12 +198,7 @@ fun SupportNetworkItem(
             modifier = Modifier.size(50.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Default.Person, // Mock icon matching the circle avatar shape
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp),
-                    tint = Color.Black
-                )
+                SupportNetworkCategoryIcon(category, Modifier.size(36.dp), Color.Black)
             }
         }
 

@@ -1,7 +1,9 @@
 package com.project.ui.home
-
-import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,13 +13,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.project.ui.components.TooltipIconButton
+import com.project.ui.components.rememberSystemMessageHost
 
 import com.project.data.model.SupportNetwork
 
@@ -33,7 +35,10 @@ fun NetworkOptionsDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = "Opções: ${network.name}", fontWeight = FontWeight.Bold) },
         text = {
-            Text("O que deseja fazer com esta rede de apoio?")
+            Column {
+                Text("O que deseja fazer com esta rede de apoio?")
+                Spacer(Modifier.height(16.dp))
+            }
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -62,7 +67,7 @@ fun NetworkFormDialog(
     onDismiss: () -> Unit,
     onSave: (SupportNetwork) -> Unit
 ) {
-    val context = LocalContext.current.applicationContext
+    val systemMessage = rememberSystemMessageHost()
     
     var nomeInstituicao by remember { mutableStateOf(existingNetwork?.name ?: "") }
     
@@ -92,6 +97,7 @@ fun NetworkFormDialog(
     }
 
     var geraEstresse by remember { mutableStateOf(existingNetwork?.generatesStress ?: false) }
+    var sizeScale by remember(existingNetwork?.id) { mutableFloatStateOf(existingNetwork?.sizeScale ?: 1f) }
     val scrollState = rememberScrollState()
 
     Dialog(
@@ -181,6 +187,31 @@ fun NetworkFormDialog(
                         onOptionSelected = { direcionamento = it }
                     )
 
+                    Column {
+                        Text("Tamanho da rede: ${(sizeScale * 100).toInt()}%", fontWeight = FontWeight.SemiBold)
+                        Slider(value = sizeScale, onValueChange = { sizeScale = it }, valueRange = 0.6f..1.6f, steps = 9)
+                        Text("Prévia em relação ao paciente", style = MaterialTheme.typography.bodySmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFF5F5F5)).border(2.dp, Color(0xFF1A1A1A), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text("Paciente", fontSize = 10.sp)
+                                }
+                                Text("Paciente", style = MaterialTheme.typography.labelSmall)
+                            }
+                            Spacer(Modifier.width(32.dp))
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(64.dp * sizeScale).clip(CircleShape).background(Color(0xFFEDE7F6)).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape), contentAlignment = Alignment.Center) {
+                                    Text("Rede", fontSize = 10.sp)
+                                }
+                                Text("Rede de apoio", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+
                     // Tipos de Apoio Box
                     Surface(
                         color = Color(0xFFFBF8FF),
@@ -243,7 +274,10 @@ fun NetworkFormDialog(
                     Button(
                         onClick = {
                             if (nomeInstituicao.isBlank() || tipoConexao == "Selecionar" || categoria == "Selecionar") {
-                                Toast.makeText(context, "Preencha os campos obrigatórios", Toast.LENGTH_SHORT).show()
+                                systemMessage.warning(
+                                    title = "Campos obrigatórios",
+                                    message = "Informe o nome, o tipo de conexão e a categoria."
+                                )
                                 return@Button
                             }
                             
@@ -260,6 +294,9 @@ fun NetworkFormDialog(
                                 description = descricao,
                                 supportTypes = selectedApoios.filterValues { it }.keys.toList(),
                                 generatesStress = geraEstresse,
+                                posX = existingNetwork?.posX,
+                                posY = existingNetwork?.posY,
+                                sizeScale = sizeScale,
                                 createdAt = existingNetwork?.createdAt ?: System.currentTimeMillis()
                             )
                             onSave(network)

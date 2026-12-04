@@ -1,15 +1,35 @@
+# Android Studio / IntelliJ
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+.idea/
+
+# Gradle
+.gradle/
+.gradle-user-home/
+**/build/
+
+# Configuracao local do Android SDK
 local.properties
+
+# Dados, caches e logs locais de ferramentas
+.android-user-home/
+.kotlin/
+output/
+tmp/
+hs_err_pid*.log
+
+# Artefatos nativos e capturas
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+
+# Chaves e arquivos de assinatura
+*.jks
+*.keystore
+keystore.properties
+
+# Configuracao privada do Firebase (mantenha apenas se nao for necessaria ao build publico)
+app/google-services.json

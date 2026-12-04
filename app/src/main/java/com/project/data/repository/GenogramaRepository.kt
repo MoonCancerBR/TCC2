@@ -1,3 +1,5 @@
+@file:Suppress("SpellCheckingInspection")
+
 package com.project.data.repository
 
 import com.google.firebase.firestore.Query
@@ -12,7 +14,7 @@ import com.project.data.remote.observeDocuments
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.tasks.await
 
-class GenogramaRepository(private val userId: String) {
+class GenogramaRepository(userId: String) {
 
     private val firestore = UserFirestore(userId)
 
@@ -59,7 +61,7 @@ class GenogramaRepository(private val userId: String) {
         }
     }
 
-    suspend fun createGenograma(patientId: String, title: String = ""): String? {
+    fun createGenograma(patientId: String, title: String = ""): String? {
         if (!isValidUserId) {
             // Permitir criação offline essencial para EGO
             return try {
@@ -105,7 +107,7 @@ class GenogramaRepository(private val userId: String) {
             ?.orderBy("createdAt")
             .observeDocuments { FamilyMember.fromSnapshot(it) }
 
-    suspend fun saveMember(patientId: String, genogramaId: String, member: FamilyMember): String? {
+    fun saveMember(patientId: String, genogramaId: String, member: FamilyMember): String? {
         // Permitir criação offline para membros EGO (caso crítico)
         if (!isValidUserId && !member.isEgo) return null
         return try {
@@ -129,15 +131,9 @@ class GenogramaRepository(private val userId: String) {
             }
             val updatedMember = member.copy(id = docRef.id, genogramaId = genogramaId, patientId = patientId)
 
-            if (member.isEgo) {
-                // EGO offline-first: enfileira o write local e retorna o ID sem aguardar ACK remoto.
-                docRef.set(updatedMember.toMap())
-                    .addOnFailureListener { it.printStackTrace() }
-                enqueuePatientUpdateTouch(patientId)
-            } else {
-                docRef.set(updatedMember.toMap()).await()
-                touchPatientUpdate(patientId)
-            }
+            docRef.set(updatedMember.toMap())
+                .addOnFailureListener { it.printStackTrace() }
+            enqueuePatientUpdateTouch(patientId)
 
             docRef.id
         } catch (e: Exception) {
@@ -151,40 +147,6 @@ class GenogramaRepository(private val userId: String) {
         }
     }
 
-    // Método para sincronizar EGO criado offline quando a conexão for restabelecida
-    suspend fun syncOfflineEgo(patientId: String, genogramaId: String, offlineEgo: FamilyMember): String? {
-        if (!isValidUserId) return null
-
-        return try {
-            val coll = getMembersCollection(patientId, genogramaId) ?: return null
-
-            // Verificar se EGO já existe no Firestore
-            val existingEgo = try {
-                coll.whereEqualTo("isEgo", true).get().await().documents
-            } catch (e: Exception) {
-                emptyList()
-            }
-
-            if (existingEgo.isNotEmpty()) {
-                // EGO já sincronizado, retornar ID existente
-                existingEgo.first().id
-            } else {
-                // Sincronizar EGO offline
-                val docRef = if (offlineEgo.id.isNotEmpty()) {
-                    coll.document(offlineEgo.id)
-                } else {
-                    coll.document(egoMemberId(genogramaId))
-                }
-                val syncedEgo = offlineEgo.copy(id = docRef.id)
-                docRef.set(syncedEgo.toMap()).await()
-                touchPatientUpdate(patientId)
-                docRef.id
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
-    }
 
     suspend fun deleteMember(patientId: String, genogramaId: String, memberId: String) {
         getMembersCollection(patientId, genogramaId)?.document(memberId)?.delete()?.await()

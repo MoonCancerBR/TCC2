@@ -13,17 +13,23 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.FilterCenterFocus
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,12 +43,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -53,10 +61,30 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import com.project.ui.components.TooltipIconButton
 
 import com.project.data.model.FamilyMember
+import com.project.utils.ImageCompressor
 import kotlin.math.roundToInt
+
+private data class GenogramPositionSnapshot(
+    val before: Map<String, Offset>,
+    val after: Map<String, Offset>
+)
+
+private fun genogramMemberPhotoShape(sexo: String) = when (sexo) {
+    "F" -> CircleShape
+    "M" -> RectangleShape
+    else -> GenericShape { size, _ ->
+        moveTo(size.width / 2f, 0f)
+        lineTo(size.width, size.height / 2f)
+        lineTo(size.width / 2f, size.height)
+        lineTo(0f, size.height / 2f)
+        close()
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,14 +121,67 @@ fun GenogramaViewScreen(
     
     var showQuickAddDialog by remember { mutableStateOf(false) }
     var showDeleteMemberDialog by remember { mutableStateOf(false) }
+    var showLegendDialog by remember { mutableStateOf(false) }
     
     // Parametros Fisicos
     val verticalSpacing = 280f
     val horizontalSpacing = 220f
     val nodePositions = remember { mutableStateMapOf<String, Offset>() }
     val manualDragOffsets = remember { mutableStateMapOf<String, Offset>() }
+    val undoPositionHistory = remember { mutableStateListOf<GenogramPositionSnapshot>() }
+    val redoPositionHistory = remember { mutableStateListOf<GenogramPositionSnapshot>() }
     val shapeSize = 80f
     val halfShape = shapeSize / 2f
+
+    fun currentManualOffsets(): Map<String, Offset> =
+        state.members.associate { member -> member.id to (manualDragOffsets[member.id] ?: Offset.Zero) }
+
+    fun persistManualOffsets(offsets: Map<String, Offset>) {
+        state.members.forEach { member ->
+            val offset = offsets[member.id] ?: Offset.Zero
+            viewModel.updateMemberPosition(patientId, genogramaId, member.id, offset.x, offset.y)
+        }
+    }
+
+    fun applyManualOffsets(offsets: Map<String, Offset>) {
+        manualDragOffsets.clear()
+        offsets.forEach { (memberId, offset) ->
+            if (offset != Offset.Zero) {
+                manualDragOffsets[memberId] = offset
+            }
+        }
+        persistManualOffsets(offsets)
+    }
+
+    fun registerPositionChange(before: Map<String, Offset>, after: Map<String, Offset>) {
+        if (before == after) return
+        undoPositionHistory.add(GenogramPositionSnapshot(before = before, after = after))
+        redoPositionHistory.clear()
+    }
+
+    fun undoPositionChange() {
+        if (undoPositionHistory.isEmpty()) return
+        val snapshot = undoPositionHistory.removeAt(undoPositionHistory.lastIndex)
+        applyManualOffsets(snapshot.before)
+        redoPositionHistory.add(snapshot)
+    }
+
+    fun redoPositionChange() {
+        if (redoPositionHistory.isEmpty()) return
+        val snapshot = redoPositionHistory.removeAt(redoPositionHistory.lastIndex)
+        applyManualOffsets(snapshot.after)
+        undoPositionHistory.add(snapshot)
+    }
+
+    fun organizeDefaultLayout() {
+        val before = currentManualOffsets()
+        val after = state.members.associate { member -> member.id to Offset.Zero }
+        registerPositionChange(before, after)
+        applyManualOffsets(after)
+        scale = 1f
+        pan = Offset.Zero
+        Toast.makeText(context, "Genograma reorganizado no formato default", Toast.LENGTH_SHORT).show()
+    }
 
     Scaffold(
         topBar = {
@@ -112,6 +193,26 @@ fun GenogramaViewScreen(
                     }
                 },
                 actions = {
+                    TooltipIconButton(
+                        tooltipText = "Desfazer",
+                        onClick = { undoPositionChange() },
+                        enabled = undoPositionHistory.isNotEmpty()
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Desfazer")
+                    }
+                    TooltipIconButton(
+                        tooltipText = "Refazer",
+                        onClick = { redoPositionChange() },
+                        enabled = redoPositionHistory.isNotEmpty()
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Refazer")
+                    }
+                    TooltipIconButton(
+                        tooltipText = "Organizar genograma em formato default",
+                        onClick = { organizeDefaultLayout() }
+                    ) {
+                        Icon(Icons.Default.AccountTree, contentDescription = "Organizar genograma")
+                    }
                     TooltipIconButton(tooltipText = "Baixar Imagem", onClick = {
                         val bitmap = generateGenogramaBitmap(
                             members = state.members,
@@ -182,10 +283,14 @@ fun GenogramaViewScreen(
 
             LaunchedEffect(localMembers, localFiliations, localUnions, canvasCenter) {
                 nodePositions.clear()
-                
+
+                val currentMemberIds = localMembers.map { it.id }.toSet()
+                manualDragOffsets.keys.retainAll(currentMemberIds)
                 localMembers.forEach {
                     if (it.offsetX != 0f || it.offsetY != 0f) {
                         manualDragOffsets[it.id] = Offset(it.offsetX, it.offsetY)
+                    } else {
+                        manualDragOffsets.remove(it.id)
                     }
                 }
                 
@@ -575,14 +680,22 @@ fun GenogramaViewScreen(
                             }
                         }
                         
-                        // Linhas Biológicas (Filiações)
+                        // Linhas de filiação: contínua biológica, tracejada adotiva, pontilhada criação.
                         state.filiations.forEach { fil ->
                             val childPos = getFinalPos(fil.filhoId)
                             if (childPos != null) {
                                 val pA = getFinalPos(fil.paiId)
                                 val pB = getFinalPos(fil.maeId)
-                                val dashFx = if(fil.tipo == "Adotivo") androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(15f, 15f), 0f) else null
-                                val clr = if(fil.tipo == "Adotivo") Color.Blue else Color.Black
+                                val dashFx = when (fil.tipo) {
+                                    "Adotivo" -> androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(15f, 15f), 0f)
+                                    "Criação" -> androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3f, 9f), 0f)
+                                    else -> null
+                                }
+                                val clr = when (fil.tipo) {
+                                    "Adotivo" -> Color.Blue
+                                    "Criação" -> Color.DarkGray
+                                    else -> Color.Black
+                                }
                                 
                                 if (pA != null && pB != null) {
                                     val midX = (pA.x + pB.x) / 2f
@@ -621,7 +734,11 @@ fun GenogramaViewScreen(
                                     .offset { IntOffset((center.x - halfShape).roundToInt(), (center.y - halfShape).roundToInt()) }
                                     .size(with(density) { shapeSize.toDp() })
                                     .pointerInput(member.id) {
+                                        var dragStartOffsets = emptyMap<String, Offset>()
                                         detectDragGestures(
+                                            onDragStart = {
+                                                dragStartOffsets = currentManualOffsets()
+                                            },
                                             onDragEnd = {
                                                 val myAutoPos = nodePositions[member.id]
                                                 if (myAutoPos != null) {
@@ -664,6 +781,7 @@ fun GenogramaViewScreen(
                                                     }
                                                     val finalOffset = manualDragOffsets[member.id] ?: Offset.Zero
                                                     viewModel.updateMemberPosition(patientId, genogramaId, member.id, finalOffset.x, finalOffset.y)
+                                                    registerPositionChange(dragStartOffsets, currentManualOffsets())
                                                 }
                                             }
                                         ) { change, dragAmount ->
@@ -674,6 +792,17 @@ fun GenogramaViewScreen(
                                     }
                                     .clickable { selectedMember = member }
                             ) {
+                                if (member.photoBase64.isNotBlank()) {
+                                    AsyncImage(
+                                        model = ImageCompressor.decodeBase64ToByteArray(member.photoBase64),
+                                        contentDescription = "Foto de ${member.nome}",
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(if (member.isEgo) 10.dp else 6.dp)
+                                            .clip(genogramMemberPhotoShape(member.sexo)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     val locCenter = Offset(halfShape, halfShape)
                                     when(member.sexo) {
@@ -738,23 +867,139 @@ fun GenogramaViewScreen(
                 }
             }
 
-            // LEGENDA FLUTUANTE
-            Card(
+            // BOTÃO DE SIMBOLOGIA FLUTUANTE
+            SmallFloatingActionButton(
+                onClick = { showLegendDialog = true },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(16.dp)
-                    .width(170.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.9f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                    .padding(16.dp),
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Simbologia:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("🔲: Masculino", fontSize = 12.sp)
-                    Text("◯: Feminino", fontSize = 12.sp)
-                    Text("⬦: Não-Binário", fontSize = 12.sp)
-                    Text("❌: Falecimento", fontSize = 12.sp)
-                    Text("◎: Paciente Central", fontSize = 12.sp)
+                Icon(Icons.Default.Info, contentDescription = "Simbologia")
+            }
+        }
+
+        if (showLegendDialog) {
+            Dialog(
+                onDismissRequest = { showLegendDialog = false },
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth(0.94f)
+                        .fillMaxHeight(0.82f),
+                    shape = RoundedCornerShape(24.dp),
+                    tonalElevation = 6.dp,
+                    shadowElevation = 10.dp,
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    "Simbologia do Genograma",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp
+                                )
+                            }
+                            TextButton(onClick = { showLegendDialog = false }) {
+                                Text("Fechar")
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                        Text(
+                            "Use esta legenda para interpretar pessoas, vínculos familiares, filiações e laços emocionais representados no genograma.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 20.sp
+                        )
+
+                        HorizontalDivider()
+
+                        LegendSection("Ícones de uniões") {
+                            LegendIconLine(unionStatusIcon("Ativo"), "Ativo", "casamento, namoro ou união em andamento.")
+                            LegendIconLine(unionStatusIcon("Separado"), "Separado", "relação conjugal encerrada por separação.")
+                            LegendIconLine(unionStatusIcon("Divorciado"), "Divorciado", "relação conjugal encerrada por divórcio.")
+                        }
+
+                        LegendSection("Ícones de filiação") {
+                            LegendIconLine(filiationNatureIcon("Biológico"), "Biológico", "vínculo de filiação biológica.")
+                            LegendIconLine(filiationNatureIcon("Adotivo"), "Adotivo", "vínculo de adoção.")
+                            LegendIconLine(filiationNatureIcon("Criação"), "Criação", "vínculo de cuidado ou criação sem filiação biológica.")
+                        }
+
+                        LegendSection("Ícones de laços emocionais") {
+                            LegendIconLine(emotionalBondScopeIcon("Muito Próximo"), "Muito próximo", "vínculo emocional muito intenso.")
+                            LegendIconLine(emotionalBondScopeIcon("Próximo"), "Próximo", "vínculo emocional positivo ou de proximidade.")
+                            LegendIconLine(emotionalBondScopeIcon("Distante"), "Distante", "relação com pouco contato ou baixa proximidade.")
+                            LegendIconLine(emotionalBondScopeIcon("Conflituoso"), "Conflituoso", "relação marcada por conflito.")
+                            LegendIconLine(emotionalBondScopeIcon("Rompido"), "Rompido", "vínculo emocional interrompido.")
+                        }
+
+                        LegendSection("Representações das pessoas") {
+                            LegendLine("Quadrado", "pessoa identificada como masculina.")
+                            LegendLine("Círculo", "pessoa identificada como feminina.")
+                            LegendLine("Losango", "pessoa não-binária, outro gênero ou gênero não informado.")
+                                LegendLine("Símbolo duplo", "paciente central do genograma, também chamado de ego.")
+                                LegendLine("Nome e ano abaixo", "identificação do membro e referência de nascimento ou ciclo de vida.")
+                            }
+
+                            LegendSection("Status vital") {
+                                LegendLine("X sobre o símbolo", "indica pessoa falecida.")
+                                LegendLine("Anos abaixo do nome", "quando disponível, mostra nascimento e falecimento.")
+                            }
+
+                            LegendSection("Vínculos conjugais e uniões") {
+                                LegendLine("Linha contínua preta", "casamento formal entre dois membros.")
+                                LegendLine("Linha contínua cinza", "união registrada sem marca de casamento formal.")
+                                LegendLine("Linha tracejada", "união estável, namoro ou vínculo conjugal menos formalizado.")
+                                LegendLine("Um traço vermelho", "separação do casal.")
+                                LegendLine("Dois traços vermelhos", "divórcio.")
+                            }
+
+                            LegendSection("Filiações") {
+                                LegendLine("Linha contínua preta", "filiação biológica.")
+                                LegendLine("Linha tracejada azul", "filiação adotiva.")
+                                LegendLine("Linha pontilhada cinza-escura", "vínculo de cuidado ou criação sem filiação biológica ou adotiva.")
+                                LegendLine("Conexão descendente", "liga pais ou responsáveis ao filho representado em geração abaixo.")
+                            }
+
+                            LegendSection("Laços emocionais") {
+                                LegendLine("Linha verde curva", "proximidade emocional.")
+                                LegendLine("Duas ou três curvas verdes", "vínculo muito próximo, intenso ou fundido.")
+                                LegendLine("Ziguezague vermelho", "relação conflituosa.")
+                                LegendLine("Linha cortada", "vínculo rompido.")
+                                LegendLine("Linha cinza tracejada", "relação distante.")
+                            }
+
+                            LegendSection("Leitura do layout") {
+                                LegendLine("Gerações", "membros acima tendem a representar ascendentes; membros abaixo, descendentes.")
+                                LegendLine("Arraste manual", "posições podem ser ajustadas para melhorar a leitura clínica.")
+                                LegendLine("Organização automática", "o layout busca aproximar parentes, uniões e descendentes sem alterar os dados.")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -772,7 +1017,7 @@ fun GenogramaViewScreen(
                         .padding(horizontal = 16.dp)
                 ) {
                     Text("Interação com: ${sm.nome}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3F51B5))
-                    Text("Geração: ${sm.geracao} | Ocupação: ${sm.ocupacao.ifEmpty { "N/A" }} | " + if(sm.vivo) "Vivo" else "In Memorian", fontSize = 14.sp, color = Color.Gray)
+                    Text("Ocupação: ${sm.ocupacao.ifEmpty { "N/A" }} | " + if(sm.vivo) "Vivo" else "In Memorian", fontSize = 14.sp, color = Color.Gray)
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -828,6 +1073,8 @@ fun GenogramaViewScreen(
                                         val pt = if(un.membroA == sm.id) state.members.find{ it.id == un.membroB }?.nome else state.members.find{ it.id == un.membroA }?.nome
                                         FamilyMemberItem(
                                             title = "Com: ${pt ?: "Desconhecido"}", subtitle = "${un.tipo} (${un.status})", isEgo = false,
+                                            icon = unionStatusIcon(un.status),
+                                            iconContentDescription = un.status.ifBlank { null },
                                             onEdit = { editingUnionId = un.id; showUnionDialog = true },
                                             onDelete = { unionToDelete = un }, showEdit = true
                                         )
@@ -843,6 +1090,8 @@ fun GenogramaViewScreen(
                                         val role = if(fil.filhoId == sm.id) "É Filho de: ${state.members.find{ it.id == fil.paiId }?.nome} e ${state.members.find{ it.id == fil.maeId }?.nome}" else "É Pai/Mãe de: ${state.members.find{ it.id == fil.filhoId }?.nome}"
                                         FamilyMemberItem(
                                             title = role, subtitle = fil.tipo, isEgo = false,
+                                            icon = filiationNatureIcon(fil.tipo),
+                                            iconContentDescription = fil.tipo.ifBlank { null },
                                             onEdit = { editingFiliationId = fil.id; showFiliationDialog = true },
                                             onDelete = { filiationToDelete = fil }, showEdit = true
                                         )
@@ -864,6 +1113,8 @@ fun GenogramaViewScreen(
                                         }
                                         FamilyMemberItem(
                                             title = "Com: ${target ?: "Desconhecido"}", subtitle = subtitle, isEgo = false,
+                                            icon = emotionalBondScopeIcon(bond.tipo),
+                                            iconContentDescription = bond.tipo.ifBlank { null },
                                             onEdit = { editingBondId = bond.id; showEmotionalDialog = true },
                                             onDelete = { bondToDelete = bond }, showEdit = true
                                         )
@@ -1183,8 +1434,16 @@ fun generateGenogramaBitmap(
                 val pA = getFinalPos(fil.paiId)?.let { renderCenterOffset + it }
                 val pB = getFinalPos(fil.maeId)?.let { renderCenterOffset + it }
                 
-                val dashFx = if(fil.tipo == "Adotivo") androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(15f, 15f), 0f) else null
-                val clr = if(fil.tipo == "Adotivo") Color.Blue else Color.Black
+                val dashFx = when (fil.tipo) {
+                    "Adotivo" -> androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(15f, 15f), 0f)
+                    "Criação" -> androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3f, 9f), 0f)
+                    else -> null
+                }
+                val clr = when (fil.tipo) {
+                    "Adotivo" -> Color.Blue
+                    "Criação" -> Color.DarkGray
+                    else -> Color.Black
+                }
                 
                 if (pA != null && pB != null) {
                     val midX = (pA.x + pB.x) / 2f

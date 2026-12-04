@@ -1,3 +1,5 @@
+@file:Suppress("SpellCheckingInspection")
+
 package com.project.data.repository
 
 import android.content.Context
@@ -212,6 +214,7 @@ class DataSyncManager(private val context: Context) {
                         generatesStress = nJson.optBoolean("generatesStress", false),
                         posX = nJson.optFloatOrNull("posX"),
                         posY = nJson.optFloatOrNull("posY"),
+                        sizeScale = nJson.optDouble("sizeScale", 1.0).toFloat().coerceIn(0.6f, 1.6f),
                         ecomapaId = mappedEcomapaId,
                         patientId = newPatientId,
                         createdAt = nJson.optLong("createdAt", System.currentTimeMillis())
@@ -288,6 +291,7 @@ class DataSyncManager(private val context: Context) {
                                 ocupacao = mJson.optString("ocupacao", ""),
                                 condicoesSaude = mJson.optStringList("condicoesSaude"),
                                 observacoes = observacoes,
+                                photoBase64 = mJson.optString("photoBase64", ""),
                                 isEgo = mJson.optBoolean("isEgo", false),
                                 geracao = mJson.optInt("geracao", 0),
                                 offsetX = mJson.optFloatOrZero("offsetX"),

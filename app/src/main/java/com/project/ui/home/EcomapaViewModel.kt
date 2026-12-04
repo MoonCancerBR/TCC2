@@ -69,6 +69,19 @@ class EcomapaViewModel(private val repository: EcomapaRepository) : ViewModel() 
         }
     }
 
+    fun updateNetworkSize(patientId: String, ecomapaId: String, networkId: String, sizeScale: Float, persist: Boolean = false) {
+        val network = _supportNetworks.value.find { it.id == networkId } ?: return
+        val updatedNetwork = network.copy(sizeScale = sizeScale.coerceIn(0.6f, 1.6f))
+        _supportNetworks.value = _supportNetworks.value.map {
+            if (it.id == networkId) updatedNetwork else it
+        }
+        if (persist) {
+            viewModelScope.launch {
+                repository.addSupportNetwork(patientId, ecomapaId, updatedNetwork)
+            }
+        }
+    }
+
     fun deleteSupportNetwork(patientId: String, ecomapaId: String, networkId: String) {
         viewModelScope.launch {
             repository.deleteSupportNetwork(patientId, ecomapaId, networkId)

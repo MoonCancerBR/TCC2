@@ -1,3 +1,5 @@
+@file:Suppress("SpellCheckingInspection")
+
 package com.project.data.repository
 
 import com.google.firebase.firestore.Query
@@ -9,7 +11,7 @@ import com.project.data.remote.observeDocuments
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.tasks.await
 
-class EcomapaRepository(private val userId: String) {
+class EcomapaRepository(userId: String) {
 
     private val firestore = UserFirestore(userId)
 

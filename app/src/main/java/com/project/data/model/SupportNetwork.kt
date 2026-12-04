@@ -18,10 +18,11 @@ data class SupportNetwork(
     val generatesStress: Boolean = false,
     val posX: Float? = null,
     val posY: Float? = null,
+    val sizeScale: Float = 1f,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun toMap(): Map<String, Any> {
-        val map = mutableMapOf<String, Any>(
+        val map = mutableMapOf(
             "ecomapaId" to ecomapaId,
             "patientId" to patientId,
             "name" to name,
@@ -37,6 +38,7 @@ data class SupportNetwork(
         )
         if (posX != null) map["posX"] = posX
         if (posY != null) map["posY"] = posY
+        map["sizeScale"] = sizeScale.coerceIn(0.6f, 1.6f)
         return map
     }
 
@@ -58,6 +60,7 @@ data class SupportNetwork(
                 generatesStress = snapshot.getBoolean("generatesStress") ?: false,
                 posX = snapshot.getDouble("posX")?.toFloat(),
                 posY = snapshot.getDouble("posY")?.toFloat(),
+                sizeScale = (snapshot.getDouble("sizeScale")?.toFloat() ?: 1f).coerceIn(0.6f, 1.6f),
                 createdAt = snapshot.getLong("createdAt") ?: System.currentTimeMillis()
             )
         }

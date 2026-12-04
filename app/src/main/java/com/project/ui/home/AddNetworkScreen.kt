@@ -1,33 +1,35 @@
 package com.project.ui.home
-
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,13 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.project.data.model.SupportNetwork
-import com.project.ui.components.TooltipIconButton
+import com.project.ui.components.rememberSystemMessageHost
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +54,7 @@ fun AddNetworkScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current.applicationContext
+    val systemMessage = rememberSystemMessageHost()
     val supportNetworks by viewModel.supportNetworks.collectAsState()
     val existingNetwork = remember(networkId, supportNetworks) {
         networkId?.let { id -> supportNetworks.find { it.id == id } }
@@ -83,30 +82,36 @@ fun AddNetworkScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(if (networkId == null) "Adicionar Rede de Apoio" else "Editar Rede de Apoio", fontSize = 18.sp, fontWeight = FontWeight.Medium) },
-                navigationIcon = {
-                    TooltipIconButton(tooltipText = "Voltar", onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        }
-    ) { innerPadding ->
-        Column(
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 560.dp)
+            .heightIn(max = 720.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
             modifier = modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Column {
+                DialogHeader(
+                    title = if (networkId == null) "Adicionar Rede de Apoio" else "Editar Rede de Apoio",
+                    onDismiss = onBack
+                )
+                HorizontalDivider()
 
-            OutlinedTextField(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
                 value = nomeInstituicao,
                 onValueChange = { nomeInstituicao = it },
                 label = { Text("Nome da Instituicao") },
@@ -220,10 +225,16 @@ fun AddNetworkScreen(
                             description = descricao,
                             supportTypes = selectedApoios.filterValues { it }.keys.toList(),
                             generatesStress = geraEstresse,
+                            posX = existingNetwork?.posX,
+                            posY = existingNetwork?.posY,
+                            sizeScale = existingNetwork?.sizeScale ?: 1f,
                             createdAt = existingNetwork?.createdAt ?: System.currentTimeMillis()
                         )
                         viewModel.addSupportNetwork(patientId, ecomapaId, network) {
-                            Toast.makeText(context, "Rede de apoio salva com sucesso!", Toast.LENGTH_SHORT).show()
+                            systemMessage.success(
+                                title = "Rede de apoio salva",
+                                message = "As informações da rede foram registradas."
+                            )
                         }
                         onBack()
                     }
@@ -233,6 +244,8 @@ fun AddNetworkScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
         }
     }
 }
@@ -253,6 +266,47 @@ private fun FormRadioGroup(
                     onClick = { onOptionSelected(option) }
                 )
                 Text(option, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppDropdownMenu(
+    label: String,
+    options: List<String>,
+    selectedOption: String,
+    onOptionSelected: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it }
+    ) {
+        OutlinedTextField(
+            value = selectedOption,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(type = MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth()
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        onOptionSelected(option)
+                        expanded = false
+                    }
+                )
             }
         }
     }

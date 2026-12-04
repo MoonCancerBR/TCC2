@@ -1,11 +1,12 @@
 package com.project.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.platform.LocalContext
@@ -14,7 +15,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Add
 import coil.compose.AsyncImage
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Person
@@ -31,6 +31,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -203,7 +206,7 @@ fun PatientProfileScreen(
                 title = { Text("Perfil do Paciente", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     TooltipIconButton(tooltipText = "Voltar", onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -563,6 +566,7 @@ fun PatientProfileScreen(
                                     DocumentItem(
                                         title = ecomapaTitle,
                                         date = dateString,
+                                        diagramType = DiagramType.Ecomapa,
                                         onView = { onOpenEcomapaView(ecomapa.id) },
                                         onEdit = { onOpenEcomapa(ecomapa.id) },
                                         onDelete = { ecomapaToDelete = ecomapa.id },
@@ -600,6 +604,7 @@ fun PatientProfileScreen(
                                     DocumentItem(
                                         title = genogramaTitle,
                                         date = dateString,
+                                        diagramType = DiagramType.Genograma,
                                         onView = { onOpenGenogramaView(genograma.id) },
                                         onEdit = { onOpenGenograma(genograma.id) },
                                         onDelete = { genogramaToDelete = genograma.id },
@@ -621,16 +626,25 @@ fun PatientProfileScreen(
     }
 }
 
+private enum class DiagramType {
+    Ecomapa,
+    Genograma
+}
+
 @Composable
-fun DocumentItem(
+private fun DocumentItem(
     title: String, 
     date: String,
+    diagramType: DiagramType,
     onView: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDuplicate: () -> Unit,
     onRename: () -> Unit
-) {
+    ) {
+    val iconTint = MaterialTheme.colorScheme.primary
+    val iconBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -639,15 +653,14 @@ fun DocumentItem(
     ) {
         Surface(
             shape = CircleShape,
-            color = Color.Transparent,
+            color = iconBackground,
             modifier = Modifier.size(50.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Default.Person, // Mock icon
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = Color.Black
+                DiagramTypeIcon(
+                    type = diagramType,
+                    tint = iconTint,
+                    modifier = Modifier.size(34.dp)
                 )
             }
         }
@@ -697,6 +710,67 @@ fun DocumentItem(
                     text = { Text("Deletar", color = MaterialTheme.colorScheme.error) },
                     onClick = { expanded = false; onDelete() }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagramTypeIcon(
+    type: DiagramType,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = Stroke(width = size.minDimension * 0.075f)
+        when (type) {
+            DiagramType.Ecomapa -> {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val outerRadius = size.minDimension * 0.105f
+                val centerRadius = size.minDimension * 0.15f
+                val nodes = listOf(
+                    Offset(size.width * 0.50f, size.height * 0.16f),
+                    Offset(size.width * 0.22f, size.height * 0.38f),
+                    Offset(size.width * 0.78f, size.height * 0.38f),
+                    Offset(size.width * 0.34f, size.height * 0.78f),
+                    Offset(size.width * 0.70f, size.height * 0.76f)
+                )
+
+                nodes.forEach { node ->
+                    drawLine(
+                        color = tint.copy(alpha = 0.62f),
+                        start = center,
+                        end = node,
+                        strokeWidth = stroke.width
+                    )
+                    drawCircle(color = tint, radius = outerRadius, center = node, style = stroke)
+                }
+                drawCircle(color = tint, radius = centerRadius, center = center, style = stroke)
+                drawCircle(color = tint.copy(alpha = 0.18f), radius = centerRadius * 0.66f, center = center)
+            }
+
+            DiagramType.Genograma -> {
+                val shapeSize = size.minDimension * 0.24f
+                val topY = size.height * 0.14f
+                val parentLeft = Offset(size.width * 0.28f, topY + shapeSize / 2f)
+                val parentRight = Offset(size.width * 0.72f, topY + shapeSize / 2f)
+                val child = Offset(size.width * 0.50f, size.height * 0.78f)
+                val unionY = parentLeft.y
+                val descentY = size.height * 0.50f
+
+                drawRect(
+                    color = tint,
+                    topLeft = Offset(parentLeft.x - shapeSize / 2f, parentLeft.y - shapeSize / 2f),
+                    size = Size(shapeSize, shapeSize),
+                    style = stroke
+                )
+                drawCircle(color = tint, radius = shapeSize / 2f, center = parentRight, style = stroke)
+                drawLine(color = tint, start = Offset(parentLeft.x + shapeSize / 2f, unionY), end = Offset(parentRight.x - shapeSize / 2f, unionY), strokeWidth = stroke.width)
+                drawLine(color = tint, start = Offset(size.width * 0.50f, unionY), end = Offset(size.width * 0.50f, descentY), strokeWidth = stroke.width)
+                drawLine(color = tint, start = Offset(size.width * 0.36f, descentY), end = Offset(size.width * 0.64f, descentY), strokeWidth = stroke.width)
+                drawLine(color = tint, start = Offset(child.x, descentY), end = Offset(child.x, child.y - shapeSize / 2f), strokeWidth = stroke.width)
+                drawCircle(color = tint.copy(alpha = 0.18f), radius = shapeSize * 0.46f, center = child)
+                drawCircle(color = tint, radius = shapeSize / 2f, center = child, style = stroke)
             }
         }
     }
