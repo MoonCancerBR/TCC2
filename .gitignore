@@ -1,6 +1,7 @@
 # Android Studio / IntelliJ
 *.iml
 .idea/
+.vscode/
 
 # Gradle
 .gradle/
@@ -13,6 +14,8 @@ local.properties
 # Dados, caches e logs locais de ferramentas
 .android-user-home/
 .kotlin/
+__pycache__/
+*.py[cod]
 output/
 tmp/
 hs_err_pid*.log
@@ -33,3 +36,6 @@ keystore.properties
 
 # Configuracao privada do Firebase (mantenha apenas se nao for necessaria ao build publico)
 app/google-services.json
+
+# Arquivos temporários do editor
+Novo(a) Documento de Texto.txt
